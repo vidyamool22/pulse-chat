@@ -21,8 +21,53 @@ jobs:
           distribution: temurin
           java-version: "21"
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
+      - name: Configure preinstalled Android SDK
+        run: |
+          SDK_DIR="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          if [ ! -d "$SDK_DIR" ]; then
+            echo "Android SDK directory not found at $SDK_DIR"
+            exit 1
+          fi
+
+          export ANDROID_HOME="$SDK_DIR"
+          export ANDROID_SDK_ROOT="$SDK_DIR"
+          echo "ANDROID_HOME=$SDK_DIR" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK_DIR" >> "$GITHUB_ENV"
+
+          SDKMANAGER=""
+          if [ -x "$SDK_DIR/cmdline-tools/latest/bin/sdkmanager" ]; then
+            SDKMANAGER="$SDK_DIR/cmdline-tools/latest/bin/sdkmanager"
+          else
+            SDKMANAGER="$(find "$SDK_DIR/cmdline-tools" -maxdepth 3 -type f -name sdkmanager 2>/dev/null | head -n 1 || true)"
+          fi
+
+          if [ -z "$SDKMANAGER" ] || [ ! -x "$SDKMANAGER" ]; then
+            echo "Android command-line tools (sdkmanager) not found under $SDK_DIR/cmdline-tools"
+            exit 1
+          fi
+
+          echo "$(dirname "$SDKMANAGER")" >> "$GITHUB_PATH"
+          echo "$SDK_DIR/platform-tools" >> "$GITHUB_PATH"
+
+          mkdir -p "$HOME/.android"
+          touch "$HOME/.android/repositories.cfg"
+
+          { yes || true; } | "$SDKMANAGER" --sdk_root="$SDK_DIR" --licenses >/dev/null 2>&1 || true
+
+          MISSING_PACKAGES=()
+          if [ ! -d "$SDK_DIR/platform-tools" ]; then
+            MISSING_PACKAGES+=("platform-tools")
+          fi
+          if [ ! -d "$SDK_DIR/platforms/android-36.1" ]; then
+            MISSING_PACKAGES+=("platforms;android-36.1")
+          fi
+          if [ ! -d "$SDK_DIR/build-tools/36.0.0" ]; then
+            MISSING_PACKAGES+=("build-tools;36.0.0")
+          fi
+
+          if [ ${#MISSING_PACKAGES[@]} -gt 0 ]; then
+            "$SDKMANAGER" --sdk_root="$SDK_DIR" --install "${MISSING_PACKAGES[@]}"
+          fi
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
