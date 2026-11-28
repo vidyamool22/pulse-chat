@@ -1,0 +1,6 @@
+{
+  "name": "Pulse Chat",
+  "description": "Fast, modern messaging app featuring instant direct and group chats, voice notes, rich media, and smart channels.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

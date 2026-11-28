@@ -1,0 +1,531 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated user profile storing display details and active couple linkage.",
+      "type": "object",
+      "properties": {
+        "displayName": {
+          "type": "string",
+          "description": "User display name (1-60 chars)."
+        },
+        "bio": {
+          "type": "string",
+          "description": "Short personal bio (0-200 chars)."
+        },
+        "coupleId": {
+          "type": "string",
+          "description": "Active couple space document ID, or empty string when unpaired."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": ["displayName", "coupleId", "createdAt", "updatedAt"]
+    },
+    "CoupleInvite": {
+      "title": "CoupleInvite",
+      "description": "6-character invite code document mapping a partner join code to a pending couple space.",
+      "type": "object",
+      "properties": {
+        "coupleId": {
+          "type": "string",
+          "description": "Target pending couple space document ID."
+        },
+        "creatorUid": {
+          "type": "string",
+          "description": "UID of the partner who generated the invite code."
+        },
+        "creatorName": {
+          "type": "string",
+          "description": "Display name of the inviting partner."
+        },
+        "used": {
+          "type": "boolean",
+          "description": "True once a second partner has redeemed this invite code."
+        },
+        "usedByUid": {
+          "type": "string",
+          "description": "UID of the partner who redeemed the invite code."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": ["coupleId", "creatorUid", "creatorName", "used", "createdAt"]
+    },
+    "CoupleSpace": {
+      "title": "CoupleSpace",
+      "description": "Private couple container strictly limited to two connected partners.",
+      "type": "object",
+      "properties": {
+        "memberUids": {
+          "type": "array",
+          "description": "Bounded array of 1 (pending) or 2 (connected) partner UIDs."
+        },
+        "creatorUid": {
+          "type": "string",
+          "description": "UID of the partner who created the couple space."
+        },
+        "inviteCode": {
+          "type": "string",
+          "description": "6-character invite code associated with this couple space."
+        },
+        "partnerNames": {
+          "type": "object",
+          "description": "Map of partner UID to display name."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["PENDING", "CONNECTED", "DISCONNECTED"],
+          "description": "Lifecycle status of the couple pairing."
+        },
+        "anniversaryDateMillis": {
+          "type": "integer",
+          "description": "Epoch millis of the couple anniversary date (0 if unset)."
+        },
+        "wallpaperTheme": {
+          "type": "string",
+          "enum": ["SoftCream", "BlushRose", "Candlelight", "VelvetNight"],
+          "description": "Shared chat backdrop theme."
+        },
+        "lastMessagePreview": {
+          "type": "string",
+          "description": "Snippet of the latest couple message."
+        },
+        "lastMessageSenderUid": {
+          "type": "string",
+          "description": "UID of the sender of the latest message."
+        },
+        "lastMessageAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the latest message."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "memberUids",
+        "creatorUid",
+        "inviteCode",
+        "partnerNames",
+        "status",
+        "anniversaryDateMillis",
+        "wallpaperTheme",
+        "lastMessagePreview",
+        "lastMessageSenderUid",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CoupleMessage": {
+      "title": "CoupleMessage",
+      "description": "Private message exchanged strictly between the two connected partners.",
+      "type": "object",
+      "properties": {
+        "memberUids": {
+          "type": "array",
+          "description": "Denormalized list of the two connected partner UIDs."
+        },
+        "senderUid": {
+          "type": "string",
+          "description": "UID of the sending partner."
+        },
+        "senderName": {
+          "type": "string",
+          "description": "Display name of the sending partner."
+        },
+        "type": {
+          "type": "string",
+          "enum": ["TEXT", "AUDIO", "IMAGE", "LOCATION", "EVENT", "CALL"],
+          "description": "Message payload type."
+        },
+        "content": {
+          "type": "string",
+          "description": "Text message body, location note, or media caption."
+        },
+        "latitude": {
+          "type": "number",
+          "description": "GPS latitude for LOCATION messages."
+        },
+        "longitude": {
+          "type": "number",
+          "description": "GPS longitude for LOCATION messages."
+        },
+        "locationLabel": {
+          "type": "string",
+          "description": "Human-readable address or place label for LOCATION messages."
+        },
+        "eventId": {
+          "type": "string",
+          "description": "Referenced shared event ID for EVENT cards."
+        },
+        "eventTitle": {
+          "type": "string",
+          "description": "Title of the shared event for EVENT cards."
+        },
+        "eventTimeMillis": {
+          "type": "integer",
+          "description": "Epoch millis of the shared event."
+        },
+        "mediaUri": {
+          "type": "string",
+          "description": "Local/shared photo URI for IMAGE messages."
+        },
+        "audioDurationSeconds": {
+          "type": "integer",
+          "description": "Duration in seconds for AUDIO voice note messages."
+        },
+        "replyToContent": {
+          "type": "string",
+          "description": "Quoted content snippet when replying to a message."
+        },
+        "replyToSender": {
+          "type": "string",
+          "description": "Sender name of the quoted reply target."
+        },
+        "reactions": {
+          "type": "string",
+          "description": "Comma-separated emoji reactions on this message."
+        },
+        "readByPartner": {
+          "type": "boolean",
+          "description": "True once the receiving partner has viewed the message."
+        },
+        "callId": {
+          "type": "string",
+          "description": "Referenced CoupleCall document ID for CALL summary cards."
+        },
+        "callType": {
+          "type": "string",
+          "enum": ["VOICE", "VIDEO"],
+          "description": "Type of call for CALL summary cards."
+        },
+        "callStatus": {
+          "type": "string",
+          "enum": ["ENDED", "MISSED", "DECLINED"],
+          "description": "Final call outcome for CALL summary cards."
+        },
+        "callDurationSeconds": {
+          "type": "integer",
+          "description": "Duration in seconds for completed CALL summary cards."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "memberUids",
+        "senderUid",
+        "senderName",
+        "type",
+        "content",
+        "reactions",
+        "readByPartner",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CoupleEvent": {
+      "title": "CoupleEvent",
+      "description": "Shared date or event plan collaboratively edited by the two connected partners.",
+      "type": "object",
+      "properties": {
+        "memberUids": {
+          "type": "array",
+          "description": "Denormalized list of the two connected partner UIDs."
+        },
+        "createdByUid": {
+          "type": "string",
+          "description": "UID of the partner who created the event."
+        },
+        "title": {
+          "type": "string",
+          "description": "Event title (1-120 chars)."
+        },
+        "category": {
+          "type": "string",
+          "enum": ["DATE_NIGHT", "DINNER", "TRIP", "MOVIE", "ANNIVERSARY", "OTHER"],
+          "description": "Event category."
+        },
+        "eventTimeMillis": {
+          "type": "integer",
+          "description": "Scheduled epoch millis for the event."
+        },
+        "venueName": {
+          "type": "string",
+          "description": "Venue name or address."
+        },
+        "latitude": {
+          "type": "number",
+          "description": "Optional GPS latitude for the event venue."
+        },
+        "longitude": {
+          "type": "number",
+          "description": "Optional GPS longitude for the event venue."
+        },
+        "notes": {
+          "type": "string",
+          "description": "Optional event notes or outfit/plan details."
+        },
+        "checklist": {
+          "type": "array",
+          "description": "Bounded checklist items encoded as '0|item' or '1|item'."
+        },
+        "confirmedUids": {
+          "type": "array",
+          "description": "List of partner UIDs who confirmed RSVP."
+        },
+        "completed": {
+          "type": "boolean",
+          "description": "True when the couple marks the event completed."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "memberUids",
+        "createdByUid",
+        "title",
+        "category",
+        "eventTimeMillis",
+        "venueName",
+        "notes",
+        "checklist",
+        "confirmedUids",
+        "completed",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CoupleCall": {
+      "title": "CoupleCall",
+      "description": "Real-time voice or video call signaling session and call history entry between the two connected partners.",
+      "type": "object",
+      "properties": {
+        "memberUids": {
+          "type": "array",
+          "description": "Denormalized list of the two connected partner UIDs."
+        },
+        "callerUid": {
+          "type": "string",
+          "description": "UID of the partner who initiated the call."
+        },
+        "callerName": {
+          "type": "string",
+          "description": "Display name of the calling partner."
+        },
+        "calleeUid": {
+          "type": "string",
+          "description": "UID of the receiving partner."
+        },
+        "calleeName": {
+          "type": "string",
+          "description": "Display name of the receiving partner."
+        },
+        "callType": {
+          "type": "string",
+          "enum": ["VOICE", "VIDEO"],
+          "description": "Voice or video call mode."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["RINGING", "CONNECTED", "ENDED", "DECLINED", "MISSED"],
+          "description": "Real-time signaling and terminal call state."
+        },
+        "callerMuted": {
+          "type": "boolean",
+          "description": "Whether the caller microphone is currently muted."
+        },
+        "calleeMuted": {
+          "type": "boolean",
+          "description": "Whether the callee microphone is currently muted."
+        },
+        "callerVideoEnabled": {
+          "type": "boolean",
+          "description": "Whether the caller camera is currently enabled."
+        },
+        "calleeVideoEnabled": {
+          "type": "boolean",
+          "description": "Whether the callee camera is currently enabled."
+        },
+        "lastReaction": {
+          "type": "string",
+          "description": "Latest floating love reaction emoji sent during the call."
+        },
+        "lastReactionSenderUid": {
+          "type": "string",
+          "description": "UID of the partner who triggered the latest reaction."
+        },
+        "lastReactionNonce": {
+          "type": "integer",
+          "description": "Monotonically increasing counter to trigger floating reaction bursts."
+        },
+        "durationSeconds": {
+          "type": "integer",
+          "description": "Total connected call duration in seconds."
+        },
+        "offerSdp": {
+          "type": "string",
+          "description": "WebRTC SDP offer payload created by the caller."
+        },
+        "offerType": {
+          "type": "string",
+          "enum": ["OFFER"],
+          "description": "SDP type indicator for the caller offer."
+        },
+        "answerSdp": {
+          "type": "string",
+          "description": "WebRTC SDP answer payload created by the callee."
+        },
+        "answerType": {
+          "type": "string",
+          "enum": ["ANSWER"],
+          "description": "SDP type indicator for the callee answer."
+        },
+        "connectedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the callee accepted the call."
+        },
+        "endedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the call ended, was declined, or missed."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the call was started."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the latest call state update."
+        }
+      },
+      "required": [
+        "memberUids",
+        "callerUid",
+        "callerName",
+        "calleeUid",
+        "calleeName",
+        "callType",
+        "status",
+        "callerMuted",
+        "calleeMuted",
+        "callerVideoEnabled",
+        "calleeVideoEnabled",
+        "lastReaction",
+        "lastReactionSenderUid",
+        "lastReactionNonce",
+        "durationSeconds",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CallIceCandidate": {
+      "title": "CallIceCandidate",
+      "description": "WebRTC ICE candidate exchanged between the two connected partners during an active call.",
+      "type": "object",
+      "properties": {
+        "memberUids": {
+          "type": "array",
+          "description": "Denormalized list of the two connected partner UIDs."
+        },
+        "senderUid": {
+          "type": "string",
+          "description": "UID of the peer that gathered this ICE candidate."
+        },
+        "sdpMid": {
+          "type": "string",
+          "description": "WebRTC SDP media stream identification tag."
+        },
+        "sdpMLineIndex": {
+          "type": "integer",
+          "description": "Zero-based index of the media description in the SDP."
+        },
+        "candidate": {
+          "type": "string",
+          "description": "Serialized ICE candidate string."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the ICE candidate was published."
+        }
+      },
+      "required": [
+        "memberUids",
+        "senderUid",
+        "sdpMid",
+        "sdpMLineIndex",
+        "candidate",
+        "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Per-user private profile and active coupleId pointer."
+    },
+    "/invites/{inviteCode}": {
+      "schema": { "$ref": "#/entities/CoupleInvite" },
+      "description": "One-time 6-digit invite codes used to link a couple."
+    },
+    "/couples/{coupleId}": {
+      "schema": { "$ref": "#/entities/CoupleSpace" },
+      "description": "Exclusive two-person couple space."
+    },
+    "/couples/{coupleId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/CoupleMessage" },
+      "description": "Private real-time chat messages including GPS pins, shared event cards, and call summaries."
+    },
+    "/couples/{coupleId}/events/{eventId}": {
+      "schema": { "$ref": "#/entities/CoupleEvent" },
+      "description": "Collaborative couple event plans and checklists."
+    },
+    "/couples/{coupleId}/calls/{callId}": {
+      "schema": { "$ref": "#/entities/CoupleCall" },
+      "description": "Real-time couple voice and video call signaling sessions and call history."
+    },
+    "/couples/{coupleId}/calls/{callId}/candidates/{candidateId}": {
+      "schema": { "$ref": "#/entities/CallIceCandidate" },
+      "description": "Trickled WebRTC ICE candidates scoped strictly to the two connected partners."
+    }
+  }
+}

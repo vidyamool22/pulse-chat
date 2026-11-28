@@ -1,0 +1,527 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Reusable primitives
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidInviteCode(code) {
+      return code is string && code.size() == 6 && code.matches('^[A-Z0-9]{6}$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    // --- Validation Blueprints ---
+
+    function isValidUserProfile(data) {
+      return data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 60 &&
+        (!('bio' in data) || (data.bio is string && data.bio.size() <= 200)) &&
+        data.coupleId is string && (data.coupleId == '' || isValidId(data.coupleId)) &&
+        data.createdAt is timestamp && data.createdAt <= request.time &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidCoupleInvite(data) {
+      return isValidId(data.coupleId) &&
+        isValidId(data.creatorUid) &&
+        data.creatorName is string && data.creatorName.size() >= 1 && data.creatorName.size() <= 60 &&
+        data.used is bool &&
+        (!('usedByUid' in data) || (data.usedByUid is string && (data.usedByUid == '' || isValidId(data.usedByUid)))) &&
+        data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isValidCoupleSpace(data) {
+      return data.memberUids is list &&
+        data.memberUids.size() >= 1 &&
+        data.memberUids.size() <= 2 &&
+        data.memberUids[0] is string &&
+        isValidId(data.memberUids[0]) &&
+        (data.memberUids.size() < 2 || (data.memberUids[1] is string && isValidId(data.memberUids[1]) && data.memberUids[1] != data.memberUids[0])) &&
+        isValidId(data.creatorUid) &&
+        isValidInviteCode(data.inviteCode) &&
+        data.partnerNames is map &&
+        data.partnerNames.size() >= 1 &&
+        data.partnerNames.size() <= 2 &&
+        data.status in ['PENDING', 'CONNECTED', 'DISCONNECTED'] &&
+        data.anniversaryDateMillis is int && data.anniversaryDateMillis >= 0 &&
+        data.wallpaperTheme in ['SoftCream', 'BlushRose', 'Candlelight', 'VelvetNight'] &&
+        data.lastMessagePreview is string && data.lastMessagePreview.size() <= 200 &&
+        data.lastMessageSenderUid is string && data.lastMessageSenderUid.size() <= 128 &&
+        (!('lastMessageAt' in data) || (data.lastMessageAt is timestamp && data.lastMessageAt <= request.time)) &&
+        data.createdAt is timestamp && data.createdAt <= request.time &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidCoupleMessage(data) {
+      return data.memberUids is list &&
+        data.memberUids.size() == 2 &&
+        data.memberUids[0] is string && isValidId(data.memberUids[0]) &&
+        data.memberUids[1] is string && isValidId(data.memberUids[1]) &&
+        data.memberUids[0] != data.memberUids[1] &&
+        isValidId(data.senderUid) &&
+        data.senderUid in data.memberUids &&
+        data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 60 &&
+        data.type in ['TEXT', 'AUDIO', 'IMAGE', 'LOCATION', 'EVENT', 'CALL'] &&
+        data.content is string && data.content.size() <= 2000 &&
+        (!('latitude' in data) || (data.latitude is number && data.latitude >= -90 && data.latitude <= 90)) &&
+        (!('longitude' in data) || (data.longitude is number && data.longitude >= -180 && data.longitude <= 180)) &&
+        (!('locationLabel' in data) || (data.locationLabel is string && data.locationLabel.size() <= 200)) &&
+        (!('eventId' in data) || (data.eventId is string && data.eventId.size() <= 128)) &&
+        (!('eventTitle' in data) || (data.eventTitle is string && data.eventTitle.size() <= 120)) &&
+        (!('eventTimeMillis' in data) || (data.eventTimeMillis is int && data.eventTimeMillis >= 0)) &&
+        (!('mediaUri' in data) || (data.mediaUri is string && data.mediaUri.size() <= 1000)) &&
+        (!('audioDurationSeconds' in data) || (data.audioDurationSeconds is int && data.audioDurationSeconds >= 0 && data.audioDurationSeconds <= 600)) &&
+        (!('replyToContent' in data) || (data.replyToContent is string && data.replyToContent.size() <= 300)) &&
+        (!('replyToSender' in data) || (data.replyToSender is string && data.replyToSender.size() <= 60)) &&
+        (!('callId' in data) || (data.callId is string && data.callId.size() <= 128)) &&
+        (!('callType' in data) || data.callType in ['VOICE', 'VIDEO']) &&
+        (!('callStatus' in data) || data.callStatus in ['ENDED', 'MISSED', 'DECLINED']) &&
+        (!('callDurationSeconds' in data) || (data.callDurationSeconds is int && data.callDurationSeconds >= 0 && data.callDurationSeconds <= 86400)) &&
+        data.reactions is string && data.reactions.size() <= 40 &&
+        data.readByPartner is bool &&
+        data.createdAt is timestamp && data.createdAt <= request.time &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidCoupleEvent(data) {
+      return data.memberUids is list &&
+        data.memberUids.size() == 2 &&
+        data.memberUids[0] is string && isValidId(data.memberUids[0]) &&
+        data.memberUids[1] is string && isValidId(data.memberUids[1]) &&
+        data.memberUids[0] != data.memberUids[1] &&
+        isValidId(data.createdByUid) &&
+        data.createdByUid in data.memberUids &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
+        data.category in ['DATE_NIGHT', 'DINNER', 'TRIP', 'MOVIE', 'ANNIVERSARY', 'OTHER'] &&
+        data.eventTimeMillis is int && data.eventTimeMillis >= 0 &&
+        data.venueName is string && data.venueName.size() <= 160 &&
+        (!('latitude' in data) || (data.latitude is number && data.latitude >= -90 && data.latitude <= 90)) &&
+        (!('longitude' in data) || (data.longitude is number && data.longitude >= -180 && data.longitude <= 180)) &&
+        data.notes is string && data.notes.size() <= 500 &&
+        data.checklist is list && data.checklist.size() <= 20 &&
+        (data.checklist.size() == 0 || data.checklist[0] is string) &&
+        data.confirmedUids is list && data.confirmedUids.size() <= 2 &&
+        (data.confirmedUids.size() == 0 || data.confirmedUids[0] is string) &&
+        data.completed is bool &&
+        data.createdAt is timestamp && data.createdAt <= request.time &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidCoupleCall(data) {
+      return data.memberUids is list &&
+        data.memberUids.size() == 2 &&
+        data.memberUids[0] is string && isValidId(data.memberUids[0]) &&
+        data.memberUids[1] is string && isValidId(data.memberUids[1]) &&
+        data.memberUids[0] != data.memberUids[1] &&
+        isValidId(data.callerUid) &&
+        isValidId(data.calleeUid) &&
+        data.callerUid != data.calleeUid &&
+        data.callerUid in data.memberUids &&
+        data.calleeUid in data.memberUids &&
+        data.callerName is string && data.callerName.size() >= 1 && data.callerName.size() <= 60 &&
+        data.calleeName is string && data.calleeName.size() >= 1 && data.calleeName.size() <= 60 &&
+        data.callType in ['VOICE', 'VIDEO'] &&
+        data.status in ['RINGING', 'CONNECTED', 'ENDED', 'DECLINED', 'MISSED'] &&
+        data.callerMuted is bool &&
+        data.calleeMuted is bool &&
+        data.callerVideoEnabled is bool &&
+        data.calleeVideoEnabled is bool &&
+        data.lastReaction is string && data.lastReaction.size() <= 16 &&
+        data.lastReactionSenderUid is string && data.lastReactionSenderUid.size() <= 128 &&
+        data.lastReactionNonce is int && data.lastReactionNonce >= 0 &&
+        data.durationSeconds is int && data.durationSeconds >= 0 && data.durationSeconds <= 86400 &&
+        (!('offerSdp' in data) || (data.offerSdp is string && data.offerSdp.size() >= 1 && data.offerSdp.size() <= 32768)) &&
+        (!('offerType' in data) || data.offerType in ['OFFER']) &&
+        (!('answerSdp' in data) || (data.answerSdp is string && data.answerSdp.size() >= 1 && data.answerSdp.size() <= 32768)) &&
+        (!('answerType' in data) || data.answerType in ['ANSWER']) &&
+        (!('connectedAt' in data) || (data.connectedAt is timestamp && data.connectedAt <= request.time)) &&
+        (!('endedAt' in data) || (data.endedAt is timestamp && data.endedAt <= request.time)) &&
+        data.createdAt is timestamp && data.createdAt <= request.time &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidCallIceCandidate(data) {
+      return data.memberUids is list &&
+        data.memberUids.size() == 2 &&
+        data.memberUids[0] is string && isValidId(data.memberUids[0]) &&
+        data.memberUids[1] is string && isValidId(data.memberUids[1]) &&
+        data.memberUids[0] != data.memberUids[1] &&
+        isValidId(data.senderUid) &&
+        data.senderUid in data.memberUids &&
+        data.sdpMid is string && data.sdpMid.size() <= 128 &&
+        data.sdpMLineIndex is int && data.sdpMLineIndex >= 0 && data.sdpMLineIndex <= 32 &&
+        data.candidate is string && data.candidate.size() >= 1 && data.candidate.size() <= 2048 &&
+        data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    // --- Collection Rules ---
+
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+      allow list: if false;
+
+      allow create: if isSignedIn() &&
+        isValidId(userId) &&
+        request.auth.uid == userId &&
+        incoming().keys().hasAll(['displayName', 'coupleId', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['displayName', 'bio', 'coupleId', 'createdAt', 'updatedAt']) &&
+        isValidUserProfile(incoming());
+
+      allow update: if isSignedIn() &&
+        isValidId(userId) &&
+        request.auth.uid == userId &&
+        isValidUserProfile(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'bio', 'coupleId', 'updatedAt']);
+
+      allow delete: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+    }
+
+    match /invites/{inviteCode} {
+      allow get: if isSignedIn() && isValidInviteCode(inviteCode);
+      allow list: if false;
+
+      allow create: if isSignedIn() &&
+        isValidInviteCode(inviteCode) &&
+        incoming().keys().hasAll(['coupleId', 'creatorUid', 'creatorName', 'used', 'createdAt']) &&
+        incoming().keys().hasOnly(['coupleId', 'creatorUid', 'creatorName', 'used', 'usedByUid', 'createdAt']) &&
+        isValidCoupleInvite(incoming()) &&
+        incoming().creatorUid == request.auth.uid &&
+        incoming().used == false &&
+        existsAfter(/databases/$(database)/documents/couples/$(incoming().coupleId));
+
+      allow update: if isSignedIn() &&
+        isValidInviteCode(inviteCode) &&
+        isValidCoupleInvite(incoming()) &&
+        existing().used == false &&
+        incoming().used == true &&
+        incoming().usedByUid == request.auth.uid &&
+        existing().creatorUid != request.auth.uid &&
+        incoming().coupleId == existing().coupleId &&
+        incoming().creatorUid == existing().creatorUid &&
+        incoming().creatorName == existing().creatorName &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['used', 'usedByUid']);
+
+      allow delete: if isSignedIn() &&
+        isValidInviteCode(inviteCode) &&
+        existing().creatorUid == request.auth.uid;
+    }
+
+    match /couples/{coupleId} {
+      allow get: if isSignedIn() &&
+        isValidId(coupleId) &&
+        (
+          request.auth.uid in existing().memberUids ||
+          (existing().status == 'PENDING' && existing().memberUids.size() == 1)
+        );
+
+      allow list: if isSignedIn() &&
+        request.auth.uid in resource.data.memberUids;
+
+      allow create: if isSignedIn() &&
+        isValidId(coupleId) &&
+        incoming().keys().hasAll([
+          'memberUids', 'creatorUid', 'inviteCode', 'partnerNames', 'status',
+          'anniversaryDateMillis', 'wallpaperTheme', 'lastMessagePreview',
+          'lastMessageSenderUid', 'createdAt', 'updatedAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'memberUids', 'creatorUid', 'inviteCode', 'partnerNames', 'status',
+          'anniversaryDateMillis', 'wallpaperTheme', 'lastMessagePreview',
+          'lastMessageSenderUid', 'lastMessageAt', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidCoupleSpace(incoming()) &&
+        incoming().creatorUid == request.auth.uid &&
+        incoming().memberUids.size() == 1 &&
+        incoming().memberUids[0] == request.auth.uid &&
+        incoming().status == 'PENDING';
+
+      allow update: if isSignedIn() &&
+        isValidId(coupleId) &&
+        isValidCoupleSpace(incoming()) &&
+        existing().status != 'DISCONNECTED' &&
+        incoming().creatorUid == existing().creatorUid &&
+        incoming().inviteCode == existing().inviteCode &&
+        incoming().createdAt == existing().createdAt &&
+        (
+          // Action 1: Second partner joins a pending couple space
+          (
+            existing().status == 'PENDING' &&
+            existing().memberUids.size() == 1 &&
+            !(request.auth.uid in existing().memberUids) &&
+            incoming().status == 'CONNECTED' &&
+            incoming().memberUids.size() == 2 &&
+            incoming().memberUids[0] == existing().memberUids[0] &&
+            incoming().memberUids[1] == request.auth.uid &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'partnerNames', 'status', 'updatedAt']) &&
+            exists(/databases/$(database)/documents/invites/$(existing().inviteCode))
+          ) ||
+          // Action 2: Connected member updates couple metadata or latest message preview
+          (
+            request.auth.uid in existing().memberUids &&
+            incoming().memberUids == existing().memberUids &&
+            incoming().status == existing().status &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'partnerNames', 'anniversaryDateMillis', 'wallpaperTheme',
+              'lastMessagePreview', 'lastMessageSenderUid', 'lastMessageAt', 'updatedAt'
+            ])
+          ) ||
+          // Action 3: Connected member disconnects couple space (terminal state)
+          (
+            request.auth.uid in existing().memberUids &&
+            incoming().memberUids == existing().memberUids &&
+            incoming().status == 'DISCONNECTED' &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+          )
+        );
+
+      allow delete: if isSignedIn() &&
+        isValidId(coupleId) &&
+        existing().creatorUid == request.auth.uid &&
+        existing().status == 'PENDING';
+
+      // Subcollection: Private Couple Messages
+      match /messages/{messageId} {
+        allow get: if isSignedIn() &&
+          isValidId(coupleId) &&
+          isValidId(messageId) &&
+          request.auth.uid in existing().memberUids;
+
+        allow list: if isSignedIn() &&
+          isValidId(coupleId) &&
+          request.auth.uid in resource.data.memberUids;
+
+        allow create: if isSignedIn() &&
+          isValidId(coupleId) &&
+          isValidId(messageId) &&
+          incoming().keys().hasAll([
+            'memberUids', 'senderUid', 'senderName', 'type', 'content',
+            'reactions', 'readByPartner', 'createdAt', 'updatedAt'
+          ]) &&
+          incoming().keys().hasOnly([
+            'memberUids', 'senderUid', 'senderName', 'type', 'content',
+            'latitude', 'longitude', 'locationLabel', 'eventId', 'eventTitle',
+            'eventTimeMillis', 'mediaUri', 'audioDurationSeconds',
+            'replyToContent', 'replyToSender', 'callId', 'callType',
+            'callStatus', 'callDurationSeconds', 'reactions', 'readByPartner',
+            'createdAt', 'updatedAt'
+          ]) &&
+          isValidCoupleMessage(incoming()) &&
+          incoming().senderUid == request.auth.uid &&
+          request.auth.uid in incoming().memberUids &&
+          get(/databases/$(database)/documents/couples/$(coupleId)).data.status == 'CONNECTED' &&
+          get(/databases/$(database)/documents/couples/$(coupleId)).data.memberUids == incoming().memberUids;
+
+        allow update: if isSignedIn() &&
+          isValidId(coupleId) &&
+          isValidId(messageId) &&
+          isValidCoupleMessage(incoming()) &&
+          request.auth.uid in existing().memberUids &&
+          incoming().memberUids == existing().memberUids &&
+          incoming().senderUid == existing().senderUid &&
+          incoming().senderName == existing().senderName &&
+          incoming().type == existing().type &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['reactions', 'readByPartner', 'updatedAt']);
+
+        allow delete: if isSignedIn() &&
+          isValidId(coupleId) &&
+          isValidId(messageId) &&
+          request.auth.uid in existing().memberUids &&
+          existing().senderUid == request.auth.uid;
+      }
+
+      // Subcollection: Shared Couple Events
+      match /events/{eventId} {
+        allow get: if isSignedIn() &&
+          isValidId(coupleId) &&
+          isValidId(eventId) &&
+          request.auth.uid in existing().memberUids;
+
+        allow list: if isSignedIn() &&
+          isValidId(coupleId) &&
+          request.auth.uid in resource.data.memberUids;
+
+        allow create: if isSignedIn() &&
+          isValidId(coupleId) &&
+          isValidId(eventId) &&
+          incoming().keys().hasAll([
+            'memberUids', 'createdByUid', 'title', 'category', 'eventTimeMillis',
+            'venueName', 'notes', 'checklist', 'confirmedUids', 'completed',
+            'createdAt', 'updatedAt'
+          ]) &&
+          incoming().keys().hasOnly([
+            'memberUids', 'createdByUid', 'title', 'category', 'eventTimeMillis',
+            'venueName', 'latitude', 'longitude', 'notes', 'checklist',
+            'confirmedUids', 'completed', 'createdAt', 'updatedAt'
+          ]) &&
+          isValidCoupleEvent(incoming()) &&
+          incoming().createdByUid == request.auth.uid &&
+          request.auth.uid in incoming().memberUids &&
+          get(/databases/$(database)/documents/couples/$(coupleId)).data.status == 'CONNECTED' &&
+          get(/databases/$(database)/documents/couples/$(coupleId)).data.memberUids == incoming().memberUids;
+
+        allow update: if isSignedIn() &&
+          isValidId(coupleId) &&
+          isValidId(eventId) &&
+          isValidCoupleEvent(incoming()) &&
+          request.auth.uid in existing().memberUids &&
+          incoming().memberUids == existing().memberUids &&
+          incoming().createdByUid == existing().createdByUid &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'title', 'category', 'eventTimeMillis', 'venueName', 'latitude',
+            'longitude', 'notes', 'checklist', 'confirmedUids', 'completed', 'updatedAt'
+          ]);
+
+        allow delete: if isSignedIn() &&
+          isValidId(coupleId) &&
+          isValidId(eventId) &&
+          request.auth.uid in existing().memberUids;
+      }
+
+      // Subcollection: Real-Time Couple Calls & Call History
+      match /calls/{callId} {
+        allow get: if isSignedIn() &&
+          isValidId(coupleId) &&
+          isValidId(callId) &&
+          request.auth.uid in existing().memberUids;
+
+        allow list: if isSignedIn() &&
+          isValidId(coupleId) &&
+          request.auth.uid in resource.data.memberUids;
+
+        allow create: if isSignedIn() &&
+          isValidId(coupleId) &&
+          isValidId(callId) &&
+          incoming().keys().hasAll([
+            'memberUids', 'callerUid', 'callerName', 'calleeUid', 'calleeName',
+            'callType', 'status', 'callerMuted', 'calleeMuted',
+            'callerVideoEnabled', 'calleeVideoEnabled', 'lastReaction',
+            'lastReactionSenderUid', 'lastReactionNonce', 'durationSeconds',
+            'createdAt', 'updatedAt'
+          ]) &&
+          incoming().keys().hasOnly([
+            'memberUids', 'callerUid', 'callerName', 'calleeUid', 'calleeName',
+            'callType', 'status', 'callerMuted', 'calleeMuted',
+            'callerVideoEnabled', 'calleeVideoEnabled', 'lastReaction',
+            'lastReactionSenderUid', 'lastReactionNonce', 'durationSeconds',
+            'offerSdp', 'offerType', 'answerSdp', 'answerType',
+            'connectedAt', 'endedAt', 'createdAt', 'updatedAt'
+          ]) &&
+          isValidCoupleCall(incoming()) &&
+          incoming().callerUid == request.auth.uid &&
+          incoming().status == 'RINGING' &&
+          incoming().durationSeconds == 0 &&
+          !('answerSdp' in incoming()) &&
+          !('answerType' in incoming()) &&
+          get(/databases/$(database)/documents/couples/$(coupleId)).data.status == 'CONNECTED' &&
+          get(/databases/$(database)/documents/couples/$(coupleId)).data.memberUids == incoming().memberUids;
+
+        allow update: if isSignedIn() &&
+          isValidId(coupleId) &&
+          isValidId(callId) &&
+          isValidCoupleCall(incoming()) &&
+          request.auth.uid in existing().memberUids &&
+          existing().status in ['RINGING', 'CONNECTED'] &&
+          incoming().memberUids == existing().memberUids &&
+          incoming().callerUid == existing().callerUid &&
+          incoming().callerName == existing().callerName &&
+          incoming().calleeUid == existing().calleeUid &&
+          incoming().calleeName == existing().calleeName &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'callType', 'status', 'callerMuted', 'calleeMuted',
+            'callerVideoEnabled', 'calleeVideoEnabled', 'lastReaction',
+            'lastReactionSenderUid', 'lastReactionNonce', 'durationSeconds',
+            'offerSdp', 'offerType', 'answerSdp', 'answerType',
+            'connectedAt', 'endedAt', 'updatedAt'
+          ]) &&
+          (!incoming().diff(existing()).affectedKeys().hasAny(['offerSdp', 'offerType']) || request.auth.uid == existing().callerUid) &&
+          (!incoming().diff(existing()).affectedKeys().hasAny(['answerSdp', 'answerType']) || request.auth.uid == existing().calleeUid) &&
+          (
+            // Staying in same active state (mute, video toggle, SDP signaling, floating reaction)
+            incoming().status == existing().status ||
+            // Callee accepts or declines a ringing call
+            (
+              existing().status == 'RINGING' &&
+              request.auth.uid == existing().calleeUid &&
+              incoming().status in ['CONNECTED', 'DECLINED']
+            ) ||
+            // Either partner marks an unanswered ringing call as MISSED (cancel or timeout)
+            (
+              existing().status == 'RINGING' &&
+              incoming().status == 'MISSED'
+            ) ||
+            // Either partner ends an active connected call
+            (
+              existing().status == 'CONNECTED' &&
+              incoming().status == 'ENDED'
+            )
+          );
+
+        allow delete: if isSignedIn() &&
+          isValidId(coupleId) &&
+          isValidId(callId) &&
+          request.auth.uid in existing().memberUids &&
+          existing().status in ['ENDED', 'DECLINED', 'MISSED'];
+
+        // Nested Subcollection: WebRTC ICE Candidates
+        match /candidates/{candidateId} {
+          allow get: if isSignedIn() &&
+            isValidId(coupleId) &&
+            isValidId(callId) &&
+            isValidId(candidateId) &&
+            request.auth.uid in existing().memberUids;
+
+          allow list: if isSignedIn() &&
+            isValidId(coupleId) &&
+            isValidId(callId) &&
+            request.auth.uid in resource.data.memberUids;
+
+          allow create: if isSignedIn() &&
+            isValidId(coupleId) &&
+            isValidId(callId) &&
+            isValidId(candidateId) &&
+            incoming().keys().hasAll([
+              'memberUids', 'senderUid', 'sdpMid', 'sdpMLineIndex', 'candidate', 'createdAt'
+            ]) &&
+            incoming().keys().hasOnly([
+              'memberUids', 'senderUid', 'sdpMid', 'sdpMLineIndex', 'candidate', 'createdAt'
+            ]) &&
+            isValidCallIceCandidate(incoming()) &&
+            incoming().senderUid == request.auth.uid &&
+            request.auth.uid in incoming().memberUids &&
+            get(/databases/$(database)/documents/couples/$(coupleId)/calls/$(callId)).data.status in ['RINGING', 'CONNECTED'] &&
+            get(/databases/$(database)/documents/couples/$(coupleId)/calls/$(callId)).data.memberUids == incoming().memberUids;
+
+          allow update: if false;
+
+          allow delete: if isSignedIn() &&
+            isValidId(coupleId) &&
+            isValidId(callId) &&
+            isValidId(candidateId) &&
+            request.auth.uid in existing().memberUids;
+        }
+      }
+    }
+  }
+}
